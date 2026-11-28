@@ -201,7 +201,7 @@ async fn correlated_remote_errors_outrank_exit_status_and_never_expose_stderr() 
     assert!(!error.to_string().contains("PRIVATE-SENTINEL"));
 }
 #[tokio::test]
-async fn unacknowledged_mutations_timeout_and_reap_without_replaying() {
+async fn unacknowledged_clear_reports_timeout_and_preserves_the_epoch() {
     let _slot = crate::client::SUBPROCESS_PROBES.acquire().await.unwrap();
     let start = tokio::time::Instant::now();
     let result = run_child(

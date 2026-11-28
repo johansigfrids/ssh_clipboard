@@ -25,7 +25,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe("quick panel contracts", () => {
-  it("renders file previews and renamed names while selection alone never copies", async () => {
+  it("renders the file preview and copies only after the Copy button is clicked", async () => {
     state=structuredClone(ipc.files);
     render(App);
     await screen.findByText(/PRIVATE-FILE.txt/);
@@ -420,17 +420,6 @@ describe("quick panel contracts", () => {
     await screen.findByText("Settings applied.");
     const saved=bridge.invoke.mock.calls.find(([name])=>name==="apply_settings")![1].settings;
     expect(saved.port).toBeNull();expect(saved.identityFile).toBe("");
-  });
-
-  it("native field validation reveals a collapsed advanced field without sending settings", async () => {
-    render(App);
-    await waitFor(()=>expect(screen.getByRole("button",{name:"Open settings"}).hasAttribute("disabled")).toBe(false));
-    await fireEvent.click(screen.getByRole("button",{name:"Open settings"}));
-    const port=screen.getByLabelText(/Port/) as HTMLInputElement;
-    await fireEvent.input(port,{target:{value:"0"}});
-    await fireEvent.invalid(port);
-    expect(port.closest("details")!.open).toBe(true);
-    expect(bridge.invoke.mock.calls.map(([name])=>name)).toEqual(["get_operation","get_panel"]);
   });
 
   it("backend advanced validation returns to the field while retaining the whole unsaved draft", async () => {

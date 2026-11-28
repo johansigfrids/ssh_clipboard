@@ -23,6 +23,7 @@ jobs:
       core_matrix: ${{ steps.select.outputs.core_matrix }}
       desktop: ${{ steps.select.outputs.desktop }}
       frontend: ${{ steps.select.outputs.frontend }}
+      frontend_build: ${{ steps.select.outputs.frontend_build }}
       packages: ${{ steps.select.outputs.packages }}
       maintenance: ${{ steps.select.outputs.maintenance }}
     steps:
@@ -205,6 +206,9 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
+      - name: Build production frontend for stylesheet changes
+        if: needs.changes.outputs.frontend_build == 'true'
+        run: npm run build
       - name: Frontend interaction tests
         run: npm run test:ui
       - name: Install the lockfile-matched Chromium browser

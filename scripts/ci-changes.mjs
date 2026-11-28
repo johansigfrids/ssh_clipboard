@@ -3,6 +3,13 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+const nativeChecksOnly = new Set([
+  'desktop/src-tauri/src/history.rs',
+  'desktop/src-tauri/src/model.rs',
+  'desktop/src-tauri/src/shortcuts.rs',
+  'desktop/src-tauri/src/panel/startup_tests.rs',
+]);
+
 const linuxCore = { name: 'linux-server', os: 'ubuntu-latest' };
 const allCore = [{ name: 'windows', os: 'windows-latest' }, { name: 'mac', os: 'macos-latest' }, linuxCore];
 
@@ -11,7 +18,7 @@ export function coreMatrix(scope) {
 }
 
 export function selectChanges(paths) {
-  const selected = { core: 'none', desktop: false, frontend: false, packages: false, maintenance: false };
+  const selected = { core: 'none', desktop: false, frontend: false, frontend_build: false, packages: false, maintenance: false };
   for (const file of paths) {
     if (/^(docs\/.*\.md|README\.md|ARCHITECTURE\.md|CHANGELOG\.md|AGENTS\.md|LICENSE)$/.test(file)) continue;
     // Only documentation images are inert; keys and unfamiliar docs inputs fail closed.
@@ -22,22 +29,26 @@ export function selectChanges(paths) {
       if (selected.core === 'none') selected.core = 'linux';
     } else if (/^tests\/[^/]+\.rs$/.test(file)) {
       selected.core = 'all';
+    } else if (/^desktop\/src\/.+\.css$/.test(file)) {
+      selected.frontend = selected.frontend_build = true;
     } else if (/^desktop\/tests\/(browser\/.*\.ts|[^/]+\.test\.ts)$/.test(file)) {
       selected.frontend = true;
     } else if (/^(src\/|tests\/)/.test(file)) {
       selected.core = 'all';
       selected.desktop = true; // Desktop links the shared core.
       selected.maintenance = true;
-    } else if (/^desktop\/(src\/|tests\/)/.test(file)) {
+    } else if (nativeChecksOnly.has(file) || /^desktop\/(src\/|tests\/)/.test(file)) {
       selected.desktop = true;
     } else if (/^desktop\//.test(file)) {
       selected.desktop = selected.packages = true;
       selected.maintenance ||= /^desktop\/package(-lock)?\.json$/.test(file);
     } else {
-      return { core: 'all', desktop: true, frontend: true, packages: true, maintenance: true };
+      return { core: 'all', desktop: true, frontend: true, frontend_build: false, packages: true, maintenance: true };
     }
   }
   selected.frontend ||= selected.desktop;
+  // Native jobs already build the production frontend for asset embedding.
+  if (selected.desktop) selected.frontend_build = false;
   return selected;
 }
 

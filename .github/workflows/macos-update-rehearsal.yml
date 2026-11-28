@@ -6,7 +6,6 @@ on:
     paths:
       - '.github/workflows/macos-update-rehearsal.yml'
       - 'desktop/scripts/prepare-macos-updater.mjs'
-      - 'desktop/src-tauri/src/configuration.rs'
 
 permissions:
   contents: read

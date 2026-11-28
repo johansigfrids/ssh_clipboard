@@ -26,7 +26,7 @@ A key supplied only by an untrusted package/feed does not establish first-instal
 
 ## Install and Check
 
-Run as the intended non-root user. Existing launcher/unit conflicts and unsafe directories are refused. Review an existing service or global link before changing it; the installer does not adopt or stop a legacy service.
+Run as the intended non-root user. Existing launcher/unit conflicts and unsafe directories are refused. Review an existing service or global link before changing it; the installer does not adopt or stop a legacy service.yes
 
 ```sh
 ssh_clipboard server-maintenance install --version <version> \

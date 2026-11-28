@@ -20,7 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       core: ${{ steps.select.outputs.core }}
+      core_matrix: ${{ steps.select.outputs.core_matrix }}
       desktop: ${{ steps.select.outputs.desktop }}
+      frontend: ${{ steps.select.outputs.frontend }}
       packages: ${{ steps.select.outputs.packages }}
       maintenance: ${{ steps.select.outputs.maintenance }}
     steps:
@@ -49,22 +51,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        os: [windows-latest, macos-latest]
     defaults:
       run:
         working-directory: desktop
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Install Linux desktop dependencies
-        if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y \
-            build-essential pkg-config libwebkit2gtk-4.1-dev \
-            libxdo-dev libssl-dev libayatana-appindicator3-dev \
-            librsvg2-dev libwayland-dev
 
       - name: Install Node
         uses: actions/setup-node@v4
@@ -90,7 +83,7 @@ jobs:
           env-vars: CARGO CC CFLAGS CXX CMAKE RUST MACOSX_DEPLOYMENT_TARGET
 
       - name: Cache package CLI dependencies
-        if: needs.changes.outputs.packages == 'true' && runner.os != 'Linux'
+        if: needs.changes.outputs.packages == 'true'
         uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
           workspaces: . -> target/desktop-sidecar
@@ -109,18 +102,14 @@ jobs:
       - name: Platform-sensitive tooling tests
         run: npm run test:tooling
 
-      - name: Frontend interaction tests
-        if: runner.os == 'Linux'
-        run: npm run test:ui
-
       - name: Format desktop Rust
         run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 
       - name: Lint desktop Rust
         run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
-      - name: Desktop Rust tests
-        if: runner.os == 'Linux'
+      - name: Portable desktop Rust tests
+        if: runner.os == 'macOS'
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
       - name: Installed-feature Rust checks without release credentials
@@ -159,19 +148,12 @@ jobs:
 
   test:
     needs: changes
-    if: needs.changes.outputs.core == 'true'
+    if: needs.changes.outputs.core != 'none'
     name: Test (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - name: windows
-            os: windows-latest
-          - name: mac
-            os: macos-latest
-          - name: linux-server
-            os: ubuntu-latest
+      matrix: ${{ fromJSON(needs.changes.outputs.core_matrix) }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -205,9 +187,9 @@ jobs:
         run: cargo build --locked --release
 
   browser:
-    name: Browser panel contracts
+    name: Frontend interactions and browser contracts
     needs: changes
-    if: needs.changes.outputs.desktop == 'true'
+    if: needs.changes.outputs.frontend == 'true'
     runs-on: ubuntu-latest
     # Native dependencies can take over ten minutes on a slow Ubuntu mirror.
     # Browser scenarios retain their own bounded timeouts and zero retries.
@@ -223,6 +205,8 @@ jobs:
           cache: npm
           cache-dependency-path: desktop/package-lock.json
       - run: npm ci
+      - name: Frontend interaction tests
+        run: npm run test:ui
       - name: Install the lockfile-matched Chromium browser
         run: npx playwright install --with-deps chromium
       - name: Keyboard, layout and native form validation contracts
@@ -279,9 +263,11 @@ jobs:
           DESKTOP: ${{ needs.desktop.result }}
           MAINTENANCE_SELECTED: ${{ needs.changes.outputs.maintenance }}
           MAINTENANCE: ${{ needs.maintenance.result }}
+          FRONTEND_SELECTED: ${{ needs.changes.outputs.frontend }}
           BROWSER: ${{ needs.browser.result }}
         run: |
           test "$CHANGES" = success
-          if [ "$CORE_SELECTED" = true ]; then test "$CORE" = success; fi
-          if [ "$DESKTOP_SELECTED" = true ]; then test "$DESKTOP" = success; test "$BROWSER" = success; fi
+          if [ "$CORE_SELECTED" != none ]; then test "$CORE" = success; fi
+          if [ "$DESKTOP_SELECTED" = true ]; then test "$DESKTOP" = success; fi
+          if [ "$FRONTEND_SELECTED" = true ]; then test "$BROWSER" = success; fi
           if [ "$MAINTENANCE_SELECTED" = true ]; then test "$MAINTENANCE" = success; fi

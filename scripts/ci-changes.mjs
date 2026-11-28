@@ -3,16 +3,30 @@ import { execFileSync } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
+const linuxCore = { name: 'linux-server', os: 'ubuntu-latest' };
+const allCore = [{ name: 'windows', os: 'windows-latest' }, { name: 'mac', os: 'macos-latest' }, linuxCore];
+
+export function coreMatrix(scope) {
+  return { include: scope === 'all' ? allCore : [linuxCore] };
+}
+
 export function selectChanges(paths) {
-  const selected = { core: false, desktop: false, packages: false, maintenance: false };
+  const selected = { core: 'none', desktop: false, frontend: false, packages: false, maintenance: false };
   for (const file of paths) {
     if (/^(docs\/.*\.md|README\.md|ARCHITECTURE\.md|CHANGELOG\.md|AGENTS\.md|LICENSE)$/.test(file)) continue;
     // Only documentation images are inert; keys and unfamiliar docs inputs fail closed.
     if (/^docs\/images\/.*\.(png|jpe?g|gif|webp|svg)$/i.test(file)) continue;
     if (/^(scripts\/test-managed-server\.py|desktop\/scripts\/(smoke-server-(maintenance|package)|build-server|run-remote-service-fixture)\.mjs)$/.test(file)) {
       selected.maintenance = true;
+    } else if (file === 'tests/native_shelf_server.rs' || file === 'tests/server_package_cli.rs') {
+      if (selected.core === 'none') selected.core = 'linux';
+    } else if (/^tests\/[^/]+\.rs$/.test(file)) {
+      selected.core = 'all';
+    } else if (/^desktop\/tests\/(browser\/.*\.ts|[^/]+\.test\.ts)$/.test(file)) {
+      selected.frontend = true;
     } else if (/^(src\/|tests\/)/.test(file)) {
-      selected.core = selected.desktop = true; // Desktop links the shared core.
+      selected.core = 'all';
+      selected.desktop = true; // Desktop links the shared core.
       selected.maintenance = true;
     } else if (/^desktop\/(src\/|tests\/)/.test(file)) {
       selected.desktop = true;
@@ -20,9 +34,10 @@ export function selectChanges(paths) {
       selected.desktop = selected.packages = true;
       selected.maintenance ||= /^desktop\/package(-lock)?\.json$/.test(file);
     } else {
-      return { core: true, desktop: true, packages: true, maintenance: true };
+      return { core: 'all', desktop: true, frontend: true, packages: true, maintenance: true };
     }
   }
+  selected.frontend ||= selected.desktop;
   return selected;
 }
 
@@ -33,7 +48,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     : ['diff', '--name-only', '--no-renames', '-z', base, head];
   const paths = execFileSync('git', args, { encoding: 'utf8' }).split('\0').filter(Boolean);
   const selected = selectChanges(paths);
-  for (const [key, value] of Object.entries(selected)) {
+  for (const [key, value] of Object.entries({ ...selected, core_matrix: JSON.stringify(coreMatrix(selected.core)) })) {
     console.log(`${key}=${value}`);
     if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
   }

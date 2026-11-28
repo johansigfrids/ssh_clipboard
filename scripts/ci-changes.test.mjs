@@ -1,26 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { selectChanges } from './ci-changes.mjs';
+import { readFileSync } from 'node:fs';
+import { coreMatrix, selectChanges } from './ci-changes.mjs';
 
 test('documentation skips compilation, but executable and unfamiliar inputs fail closed', () => {
-  assert.deepEqual(selectChanges(['docs/testing.md', 'README.md']), { core: false, desktop: false, packages: false, maintenance: false });
+  assert.deepEqual(selectChanges(['docs/testing.md', 'README.md']), { core: 'none', desktop: false, frontend: false, packages: false, maintenance: false });
   for (const file of ['docs/update-signing-public-key.pub', 'docs/images/key.pub', 'docs/images/run.mjs', 'docs/unknown.png', 'Cargo.lock', '.github/workflows/ci.yml', '.cargo/config.toml', 'scripts/new-tool.py']) {
-    assert.deepEqual(selectChanges([file]), { core: true, desktop: true, packages: true, maintenance: true }, file);
+    assert.deepEqual(selectChanges([file]), { core: 'all', desktop: true, frontend: true, packages: true, maintenance: true }, file);
   }
 });
 
 test('documentation images do not widen UI changes or renamed/deleted screenshot checks', () => {
   const images = ['docs/images/old.png', 'docs/images/new.png', 'docs/images/nested/panel.JPG', 'docs/images/panel.jpeg', 'docs/images/panel.gif', 'docs/images/panel.webp', 'docs/images/panel.svg'];
-  assert.deepEqual(selectChanges(images), { core: false, desktop: false, packages: false, maintenance: false });
-  assert.deepEqual(selectChanges(['desktop/src/style.css', 'docs/history/desktop-ux-plan.md', ...images]), { core: false, desktop: true, packages: false, maintenance: false });
-  assert.deepEqual(selectChanges(['docs/images/panel.png', 'docs/update-signing-public-key.pub']), { core: true, desktop: true, packages: true, maintenance: true });
+  assert.deepEqual(selectChanges(images), { core: 'none', desktop: false, frontend: false, packages: false, maintenance: false });
+  assert.deepEqual(selectChanges(['desktop/src/style.css', 'docs/history/desktop-ux-plan.md', ...images]), { core: 'none', desktop: true, frontend: true, packages: false, maintenance: false });
+  assert.deepEqual(selectChanges(['docs/images/panel.png', 'docs/update-signing-public-key.pub']), { core: 'all', desktop: true, frontend: true, packages: true, maintenance: true });
 });
 
 test('core changes reach desktop consumers while UI changes retain standalone checks without repackaging', () => {
-  assert.deepEqual(selectChanges(['src/shelf.rs']), { core: true, desktop: true, packages: false, maintenance: true });
-  assert.deepEqual(selectChanges(['desktop/src/style.css']), { core: false, desktop: true, packages: false, maintenance: false });
+  assert.deepEqual(selectChanges(['src/shelf.rs']), { core: 'all', desktop: true, frontend: true, packages: false, maintenance: true });
+  assert.deepEqual(selectChanges(['desktop/src/style.css']), { core: 'none', desktop: true, frontend: true, packages: false, maintenance: false });
   for (const file of ['desktop/src-tauri/build.rs', 'desktop/src-tauri/src/panel.rs', 'desktop/package-lock.json', 'desktop/release-notes/0.4.2.md']) {
-    assert.deepEqual(selectChanges([file]), { core: false, desktop: true, packages: true, maintenance: file === 'desktop/package-lock.json' }, file);
+    assert.deepEqual(selectChanges([file]), { core: 'none', desktop: true, frontend: true, packages: true, maintenance: file === 'desktop/package-lock.json' }, file);
   }
   // Both names of renames/deletions are supplied by git diff --no-renames.
   assert.equal(selectChanges(['desktop/src/App.svelte', 'docs/moved.md']).desktop, true);
@@ -28,6 +29,34 @@ test('core changes reach desktop consumers while UI changes retain standalone ch
 
 test('server smoke tooling selects the isolated maintenance lane without native desktop builds', () => {
   for (const file of ['scripts/test-managed-server.py', 'desktop/scripts/smoke-server-maintenance.mjs', 'desktop/scripts/smoke-server-package.mjs', 'desktop/scripts/build-server.mjs']) {
-    assert.deepEqual(selectChanges([file]), { core: false, desktop: false, packages: false, maintenance: true }, file);
+    assert.deepEqual(selectChanges([file]), { core: 'none', desktop: false, frontend: false, packages: false, maintenance: true }, file);
+  }
+});
+
+test('isolated test edits run their consumers and mixed edits combine checks', () => {
+  const frontend = { core: 'none', desktop: false, frontend: true, packages: false, maintenance: false };
+  for (const file of ['desktop/tests/panel.test.ts', 'desktop/tests/browser/panel.spec.ts']) {
+    assert.deepEqual(selectChanges([file]), frontend);
+  }
+  assert.deepEqual(selectChanges(['tests/shelf_cli.rs']), { ...frontend, core: 'all', frontend: false });
+  assert.deepEqual(selectChanges(['tests/shelf_cli.rs', 'desktop/tests/browser/panel.spec.ts']), { ...frontend, core: 'all' });
+  assert.equal(selectChanges(['desktop/tests/fixtures/ipc-requests.json']).desktop, true);
+});
+
+test('Linux-only tests select Ubuntu, and shared changes widen the core matrix in either order', () => {
+  const linux = ['tests/native_shelf_server.rs', 'tests/server_package_cli.rs'];
+  for (const file of linux) {
+    assert.match(readFileSync(new URL(`../${file}`, import.meta.url), 'utf8'), /^#!\[cfg\(target_os = "linux"\)\]$/m);
+  }
+  for (const paths of [[linux[0]], [linux[1]], [...linux, 'README.md']]) {
+    const selection = selectChanges(paths);
+    assert.equal(selection.core, 'linux');
+    assert.deepEqual(coreMatrix(selection.core).include.map(job => job.os), ['ubuntu-latest']);
+  }
+  for (const shared of ['tests/shelf_cli.rs', 'src/lib.rs', 'Cargo.lock']) {
+    for (const paths of [[shared, ...linux], [...linux, shared]]) {
+      assert.deepEqual(coreMatrix(selectChanges(paths).core).include.map(job => job.os),
+        ['windows-latest', 'macos-latest', 'ubuntu-latest']);
+    }
   }
 });

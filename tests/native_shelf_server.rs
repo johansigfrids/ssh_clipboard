@@ -318,8 +318,8 @@ async fn reusable_connection_keeps_one_proxy_and_never_replays_into_a_restarted_
     let mut connection = Connection::connect(config.clone(), policy).await.unwrap();
     let epoch = connection.epoch().unwrap();
     let data = "  reusable α\n ".as_bytes();
-    let share = Action::Share {
-        operation_id: Uuid::from_u128(900),
+    let share = |operation_id| Action::Share {
+        operation_id,
         origin: Origin {
             device_id: Uuid::from_u128(901),
             name: "Synthetic".into(),
@@ -333,7 +333,10 @@ async fn reusable_connection_keeps_one_proxy_and_never_replays_into_a_restarted_
         },
         created_at_ms: None,
     };
-    connection.execute(share, data).await.unwrap();
+    connection
+        .execute(share(Uuid::from_u128(900)), data)
+        .await
+        .unwrap();
     let snapshot = connection.snapshot().await.unwrap();
     let status = connection
         .execute(
@@ -389,11 +392,16 @@ async fn reusable_connection_keeps_one_proxy_and_never_replays_into_a_restarted_
     connection.execute(Action::Health, &[]).await.unwrap();
     assert_eq!(std::fs::read(&count).unwrap(), b"x");
     server.stop();
-    assert!(connection.execute(Action::Clear, &[]).await.is_err());
+    let _restarted = daemon(&socket).await;
+    assert!(
+        connection
+            .execute(share(Uuid::from_u128(902)), data)
+            .await
+            .is_err()
+    );
     assert!(!connection.is_ready());
     connection.close().await;
     assert_eq!(std::fs::read(&count).unwrap(), b"x");
-    let _restarted = daemon(&socket).await;
     let mut next = Connection::connect(config, policy).await.unwrap();
     assert_ne!(next.epoch(), Some(epoch));
     assert!(next.snapshot().await.unwrap().items.is_empty());

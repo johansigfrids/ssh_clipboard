@@ -10,6 +10,17 @@ const nativeChecksOnly = new Set([
   'desktop/src-tauri/src/panel/startup_tests.rs',
 ]);
 
+// The installed-feature build covers these modules. New native modules run both variants.
+const coveredByInstalledChecks = new Set([
+  'clipboard', 'clipboard_payload', 'configuration', 'connection', 'file_cache', 'operation',
+  'pending', 'update_feed', 'update_handoff', 'update_network', 'update_policy',
+]);
+const portableEntryPoints = new Set([
+  'desktop/src/main.ts',
+  'desktop/tests/frontend-proof.test.mjs',
+  'desktop/src-tauri/src/panel/startup_tests.rs',
+]);
+
 const linuxCore = { name: 'linux-server', os: 'ubuntu-latest' };
 const allCore = [{ name: 'windows', os: 'windows-latest' }, { name: 'mac', os: 'macos-latest' }, linuxCore];
 
@@ -18,7 +29,7 @@ export function coreMatrix(scope) {
 }
 
 export function selectChanges(paths) {
-  const selected = { core: 'none', desktop: false, frontend: false, frontend_build: false, packages: false, maintenance: false };
+  const selected = { core: 'none', desktop: false, frontend: false, frontend_build: false, portable: false, cli_release: false, packages: false, maintenance: false };
   for (const file of paths) {
     if (/^(docs\/.*\.md|README\.md|ARCHITECTURE\.md|CHANGELOG\.md|AGENTS\.md|LICENSE)$/.test(file)) continue;
     // Only documentation images are inert; keys and unfamiliar docs inputs fail closed.
@@ -39,11 +50,14 @@ export function selectChanges(paths) {
       selected.maintenance = true;
     } else if (nativeChecksOnly.has(file) || /^desktop\/(src\/|tests\/)/.test(file)) {
       selected.desktop = true;
+      selected.portable ||= portableEntryPoints.has(file);
     } else if (/^desktop\//.test(file)) {
       selected.desktop = selected.packages = true;
+      const runtimeModule = /^desktop\/src-tauri\/src\/([^/]+)\.rs$/.exec(file);
+      selected.portable ||= !coveredByInstalledChecks.has(runtimeModule?.[1]) && !file.startsWith('desktop/release-notes/');
       selected.maintenance ||= /^desktop\/package(-lock)?\.json$/.test(file);
     } else {
-      return { core: 'all', desktop: true, frontend: true, frontend_build: false, packages: true, maintenance: true };
+      return { core: 'all', desktop: true, frontend: true, frontend_build: false, portable: true, cli_release: true, packages: true, maintenance: true };
     }
   }
   selected.frontend ||= selected.desktop;

@@ -24,6 +24,8 @@ jobs:
       desktop: ${{ steps.select.outputs.desktop }}
       frontend: ${{ steps.select.outputs.frontend }}
       frontend_build: ${{ steps.select.outputs.frontend_build }}
+      portable: ${{ steps.select.outputs.portable }}
+      cli_release: ${{ steps.select.outputs.cli_release }}
       packages: ${{ steps.select.outputs.packages }}
       maintenance: ${{ steps.select.outputs.maintenance }}
     steps:
@@ -106,11 +108,12 @@ jobs:
       - name: Format desktop Rust
         run: cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 
-      - name: Lint desktop Rust
+      - name: Lint portable desktop Rust
+        if: needs.changes.outputs.portable == 'true'
         run: cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 
       - name: Portable desktop Rust tests
-        if: runner.os == 'macOS'
+        if: runner.os == 'macOS' && needs.changes.outputs.portable == 'true'
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
 
       - name: Installed-feature Rust checks without release credentials
@@ -143,6 +146,7 @@ jobs:
           retention-days: 7
 
       - name: Build standalone prototype
+        if: needs.changes.outputs.portable == 'true'
         run: npm run build:prototype
         env:
           SSH_CLIPBOARD_PREBUILT_FRONTEND: '1'
@@ -185,6 +189,7 @@ jobs:
       - name: Test
         run: cargo test --locked
       - name: Build (release)
+        if: needs.changes.outputs.cli_release == 'true'
         run: cargo build --locked --release
 
   browser:

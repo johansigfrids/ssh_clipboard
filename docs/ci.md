@@ -25,12 +25,12 @@ On Mac, set `MACOSX_DEPLOYMENT_TARGET` from the checked-in Tauri configuration b
 
 The frontend check/build runs once per desktop job and records a generated proof. Only the packaging and standalone steps opt into `SSH_CLIPBOARD_PREBUILT_FRONTEND=1`: the helpers verify source/configuration/dependency/fixture hashes, Node version, `NODE_ENV`/`VITE_*` inputs and every generated asset before disabling Tauri's repeated frontend hook. Missing/stale proof or changed output fails the opt-in build. Current frontend output is independent of Tauri's debug/installed/native build flags; retain that contract or introduce separate proofs before adding platform-specific frontend output. Normal local/release commands keep the complete frontend build hook. Never remove Svelte checks or the standalone Wry asset test to save compilation time.
 
-Node tooling tests run on Windows x64 and macOS ARM64. Ubuntu runs the Svelte interaction tests and browser checks without building Tauri. Both desktop hosts lint default and installed features, run all-feature tests, and build the portable executable. macOS also runs the default-feature tests to cover portable-only branches.
+Node tooling tests run on Windows x64 and macOS ARM64. Ubuntu runs the Svelte interaction tests and browser checks without building Tauri. Both desktop hosts lint and test installed features on every selected desktop run. Portable startup, feature-dependent modules, the frontend entry point, asset embedding and desktop build inputs additionally select default-feature lint and standalone builds on both hosts and default-feature tests on macOS. When a runtime module gains portable-specific behavior, include it in the selector.
 - `ci.yml` runs on PRs and pushes to `master`:
   - `cargo fmt -- --check`
   - `cargo clippy --locked --all-targets -- -D warnings`
   - `cargo test --locked`
-  - `cargo build --locked --release`
+  - `cargo build --locked --release` for root build scripts, Cargo profiles, dependencies, build assets, unknown root inputs and full manual runs
 - Core matrix: Windows, macOS and Linux, each using the same headless commands.
 
 The server job installs no GUI prerequisites and rejects OS clipboard/tray/hotkey/X11/Wayland/GTK dependencies in its normal Cargo tree before building. The desktop owns native clipboard access; the root CLI is always headless; see [build variants](build-variants.md).
@@ -47,7 +47,7 @@ The independent frontend job runs three Chromium scenarios for real keyboard nav
 
 Allow twenty minutes for the browser job, including native dependency and browser installation. Slow Ubuntu mirror downloads exhausted the former ten-minute budget twice before tests started during 0.6.0 release preparation. Keep the individual browser scenario deadlines, zero retries and failure diagnostics intact; dependency-installation timeouts are not passing browser evidence.
 
-The `desktop` job checks the desktop source and portable development build on Windows x64 and Apple Silicon. It uses Node.js 24, the committed npm/Cargo lockfiles, Svelte type/build checks, Rust formatting/lint/tests, and `npm run build:prototype` for a standalone executable with an embedded-asset check. Linux x64 CI targets the headless CLI and server. Native Linux desktop builds are outside the CI matrix. This job does not publish artifacts or run a native GUI session; OS clipboard/paste and focus/shortcut behavior need separate evidence in [desktop development](desktop-development.md).
+The `desktop` job checks the desktop source and, when selected, the portable development build on Windows x64 and Apple Silicon. It uses Node.js 24, the committed npm/Cargo lockfiles, Svelte type/build checks, Rust formatting/lint/tests, and `npm run build:prototype` for a standalone executable with an embedded-asset check. Linux x64 CI targets the headless CLI and server. Native Linux desktop builds are outside the CI matrix. This job does not publish artifacts or run a native GUI session; OS clipboard/paste and focus/shortcut behavior need separate evidence in [desktop development](desktop-development.md).
 
 ## Retired Legacy Publisher
 

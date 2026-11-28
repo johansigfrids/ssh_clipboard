@@ -82,7 +82,8 @@ jobs:
         uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
           workspaces: desktop/src-tauri -> target
-          key: desktop-${{ runner.os }}
+          key: desktop-${{ runner.os }}${{ runner.os == 'Windows' && '-v2' || '' }}
+          cache-bin: ${{ runner.os != 'Windows' }}
           env-vars: CARGO CC CFLAGS CXX CMAKE RUST MACOSX_DEPLOYMENT_TARGET
 
       - name: Cache package CLI dependencies
@@ -90,7 +91,8 @@ jobs:
         uses: Swatinem/rust-cache@49a0bdc70d2e1b713ca9e2869b211fcce03d3c1c # v2
         with:
           workspaces: . -> target/desktop-sidecar
-          key: desktop-sidecar-${{ runner.os }}
+          key: desktop-sidecar-${{ runner.os }}${{ runner.os == 'Windows' && '-v2' || '' }}
+          cache-bin: ${{ runner.os != 'Windows' }}
           env-vars: CARGO CC CFLAGS CXX CMAKE RUST MACOSX_DEPLOYMENT_TARGET
 
       - name: Install frontend dependencies
@@ -150,6 +152,20 @@ jobs:
         run: npm run build:prototype
         env:
           SSH_CLIPBOARD_PREBUILT_FRONTEND: '1'
+
+      - name: Measure Windows desktop Cargo directories before cache cleanup
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $metadata = cargo metadata --locked --no-deps --format-version 1 --manifest-path src-tauri/Cargo.toml | ConvertFrom-Json
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Output "Cargo executable: $((Get-Command cargo).Source)"
+          Write-Output "Target directory: $($metadata.target_directory)"
+          Write-Output "Intermediate build directory: $($metadata.build_directory)"
+          foreach ($path in @($metadata.target_directory, $metadata.build_directory) | Sort-Object -Unique) {
+            $files = Get-ChildItem -LiteralPath $path -File -Recurse | Measure-Object -Property Length -Sum
+            Write-Output "$path contains $($files.Count) files, $($files.Sum) bytes before pruning"
+          }
 
   test:
     needs: changes
